@@ -7,7 +7,7 @@ from datetime import date, datetime
 import pytest
 
 from src.storage.csv_storage import CSVStorage
-from src.storage.database import DatabaseStorage
+from src.storage.database import DatabaseStorage, HotelCheckinRecord
 from src.storage.json_storage import JSONStorage
 
 
@@ -168,6 +168,55 @@ class TestDatabaseStorage:
         stats = storage.get_monthly_checkins(year=2026)
         assert "monthly_totals" in stats
         assert stats["total_checkins"] == 3
+
+    @staticmethod
+    def _add_rows(storage, rows):
+        """Insert rows directly, bypassing the junk filter in save()."""
+        with storage.get_session() as session:
+            for hotel_name, city in rows:
+                session.add(
+                    HotelCheckinRecord(
+                        hotel_name=hotel_name,
+                        source="booking",
+                        city=city,
+                        checkin_date=date(2026, 7, 1),
+                        checkout_date=date(2026, 7, 2),
+                    )
+                )
+            session.commit()
+
+    def test_monthly_checkins_totals_exclude_junk_rows(self):
+        """Overall totals should skip the same junk rows as monthly totals."""
+        storage = DatabaseStorage("sqlite:///:memory:")
+        self._add_rows(
+            storage,
+            [("Hotel A", "Kandy"), ("Hotel B", "Kandy"), ("Unknown", "Galle")],
+        )
+
+        stats = storage.get_monthly_checkins()
+
+        assert stats["monthly_totals"] == {"2026-07": 2}
+        assert stats["total_checkins"] == 2
+        assert stats["total_unique_hotels"] == 2
+        assert stats["total_cities"] == 1
+
+    def test_monthly_checkins_totals_include_city_aliases(self):
+        """Overall totals should match city aliases like monthly totals do."""
+        storage = DatabaseStorage("sqlite:///:memory:")
+        self._add_rows(
+            storage,
+            [
+                ("Hotel A", "Colombo"),
+                ("Hotel B", "Mount Lavinia"),
+                ("Hotel C", "Kandy"),
+            ],
+        )
+
+        stats = storage.get_monthly_checkins(city="Colombo", year=2026)
+
+        assert stats["monthly_totals"] == {"2026-07": 2}
+        assert stats["total_checkins"] == 2
+        assert stats["total_unique_hotels"] == 2
 
     def test_scrape_logging(self):
         """Test scrape log functionality."""

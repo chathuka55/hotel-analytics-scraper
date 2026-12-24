@@ -428,10 +428,7 @@ class DatabaseStorage(BaseStorage):
                 ).label("cities"),
             )
 
-            if city:
-                total_query = total_query.filter(
-                    func.lower(HotelCheckinRecord.city) == city.lower()
-                )
+            total_query = self._apply_hotel_filters(total_query, city)
             if year:
                 total_query = total_query.filter(
                     func.extract("year", HotelCheckinRecord.checkin_date)
