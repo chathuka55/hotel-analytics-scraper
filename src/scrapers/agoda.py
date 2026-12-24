@@ -82,8 +82,9 @@ class AgodaScraper(TravelSiteScraper):
             key = (row.get("hotel_name") or "").lower()
             if key in api_by_name:
                 extra = api_by_name[key]
-                row.setdefault("nightly_rate", extra.get("nightly_rate", 0))
-                row.setdefault("currency", extra.get("currency", "USD"))
+                if not row.get("nightly_rate"):
+                    row["nightly_rate"] = extra.get("nightly_rate", 0)
+                    row["currency"] = extra.get("currency", "USD")
                 if extra.get("city"):
                     row["city"] = extra["city"]
         return results
